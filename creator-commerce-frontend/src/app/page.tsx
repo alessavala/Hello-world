@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, ShoppingBag } from "lucide-react";
+import { ArrowRight, CheckCircle2, ShoppingBag, ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,97 @@ const BRAND_FEATURES = [
   "Publicá campañas y gestioná aplicaciones en un solo lugar.",
   "Guardá tus creadores favoritos y chateá sin salir de la plataforma.",
 ];
+
+function ClientVideos({ videos }: { videos: ShowcaseVideo[] }) {
+  const carousel = useRef<HTMLDivElement>(null);
+  const [activeAudio, setActiveAudio] = useState<number | null>(null);
+
+  useEffect(() => {
+    const videos = Array.from(carousel.current?.querySelectorAll("video") ?? []);
+    if (!("IntersectionObserver" in window)) {
+      videos.forEach((video) => { void video.play().catch(() => {}); });
+      return () => videos.forEach((video) => video.pause());
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(({ target, isIntersecting, intersectionRatio }) => {
+        const video = target as HTMLVideoElement;
+        const index = videos.indexOf(video);
+        if (isIntersecting && intersectionRatio >= 0.5) {
+          void video.play().catch(() => {});
+        } else {
+          video.pause();
+          video.muted = true;
+          setActiveAudio((current) => current === index ? null : current);
+        }
+      });
+    }, { threshold: [0, 0.5, 1] });
+    videos.forEach((video) => observer.observe(video));
+    return () => {
+      observer.disconnect();
+      videos.forEach((video) => video.pause());
+    };
+  }, []);
+
+  function toggleSound(index: number) {
+    const videos = Array.from(carousel.current?.querySelectorAll("video") ?? []);
+    const selected = videos[index];
+    if (!selected) return;
+    const enable = selected.muted;
+    videos.forEach((video) => { video.muted = true; });
+    selected.muted = !enable;
+    setActiveAudio(enable ? index : null);
+    void selected.play().catch(() => {});
+  }
+
+  function move(direction: number) {
+    const track = carousel.current;
+    const item = track?.firstElementChild;
+    if (!track || !item) return;
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({ left: direction * (item.getBoundingClientRect().width + gap), behavior: "smooth" });
+  }
+
+  return (
+    <section aria-labelledby="client-videos-heading" className="mx-auto w-full max-w-[1400px] px-3 pb-16 sm:px-8">
+      <h2 id="client-videos-heading" className="mb-5 text-center text-2xl font-bold tracking-tight sm:mb-7 sm:text-3xl">
+        Los mejores videos de nuestros clientes
+      </h2>
+      <div ref={carousel} className="flex snap-x snap-mandatory gap-2 overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-3.5">
+        {videos.map((v, index) => (
+          <div key={v.id} className="relative aspect-[9/16] min-w-0 shrink-0 grow-0 basis-[calc((100%_-_16px)/3)] snap-start overflow-hidden rounded-xl bg-black/5 sm:basis-[calc((100%_-_42px)/4)] sm:rounded-[18px]">
+            <video
+              src={mediaUrl(v.fileUrl)}
+              muted={activeAudio !== index}
+              loop
+              playsInline
+              preload="metadata"
+              aria-label={v.title}
+              onClick={() => toggleSound(index)}
+              className="block h-full w-full cursor-pointer object-cover"
+            />
+            <button
+              type="button"
+              onClick={() => toggleSound(index)}
+              aria-label={activeAudio === index ? `Silenciar video ${index + 1}` : `Activar sonido del video ${index + 1}`}
+              aria-pressed={activeAudio === index}
+              className="absolute bottom-1.5 right-1.5 z-10 flex size-7 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm hover:bg-black/70 sm:bottom-3 sm:right-3 sm:size-9"
+            >
+              {activeAudio === index ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex justify-center gap-4 sm:hidden">
+        <button type="button" aria-label="Video anterior" onClick={() => move(-1)} className="flex size-10 items-center justify-center rounded-full hover:bg-foreground/5">
+          <ChevronLeft className="size-5" />
+        </button>
+        <button type="button" aria-label="Video siguiente" onClick={() => move(1)} className="flex size-10 items-center justify-center rounded-full hover:bg-foreground/5">
+          <ChevronRight className="size-5" />
+        </button>
+      </div>
+    </section>
+  );
+}
 
 export default function Home() {
   const { user, isLoading } = useAuth();
@@ -102,6 +193,8 @@ export default function Home() {
         </div>
       </motion.section>
 
+      {videos.length > 0 && <ClientVideos videos={videos} />}
+
       <motion.section
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -137,35 +230,6 @@ export default function Home() {
           </ul>
         </Card>
       </motion.section>
-
-      {videos.length > 0 && (
-        <motion.section
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.25, ease: "easeOut" }}
-          className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-8"
-        >
-          <div className="mb-6 flex flex-col items-center gap-2 text-center">
-            <Badge variant="indigo">Contenido real</Badge>
-            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">Así es el contenido que generan nuestros creadores</h2>
-            <p className="max-w-xl text-sm text-muted">Ejemplos reales de UGC entregado en campañas con marcas de la plataforma.</p>
-          </div>
-          <div className="flex gap-4 overflow-x-auto pb-2 sm:flex-wrap sm:justify-center sm:overflow-visible">
-            {videos.map((v) => (
-              <div key={v.id} className="flex w-64 shrink-0 flex-col gap-2">
-                <video
-                  src={mediaUrl(v.fileUrl)}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="aspect-[9/16] w-64 rounded-2xl bg-black object-cover shadow-sm"
-                />
-                <p className="text-center text-xs text-muted">{v.title}</p>
-              </div>
-            ))}
-          </div>
-        </motion.section>
-      )}
 
       <footer className="border-t border-border px-4 py-6 text-center text-xs text-muted sm:px-8">
         creator.hub · Marketplace P2P de marcas y creadores
