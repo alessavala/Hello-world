@@ -268,6 +268,14 @@ export interface AdminDispute {
   createdAt: string;
 }
 
+export interface ShowcaseVideo {
+  id: string;
+  title: string;
+  fileUrl: string;
+  sortOrder: number;
+  createdAt: string;
+}
+
 export interface CreatorSearchParams {
   page?: number;
   pageSize?: number;

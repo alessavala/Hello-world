@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/button";
+import { Input } from "@/components/input";
 import { Select } from "@/components/select";
-import { apiFetch, ApiError } from "@/lib/api";
+import { apiFetch, apiUpload, mediaUrl, ApiError } from "@/lib/api";
 import { translateApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth-context";
 import type {
@@ -17,11 +18,12 @@ import type {
   Campaign,
   Collaboration,
   Paginated,
+  ShowcaseVideo,
   UserStatus,
   VerificationLevel,
 } from "@/lib/types";
 
-const TABS = ["dashboard", "users", "creators", "brands", "campaigns", "collaborations", "disputes"] as const;
+const TABS = ["dashboard", "users", "creators", "brands", "campaigns", "collaborations", "disputes", "showcase"] as const;
 type Tab = (typeof TABS)[number];
 
 const TAB_LABEL: Record<Tab, string> = {
@@ -32,6 +34,7 @@ const TAB_LABEL: Record<Tab, string> = {
   campaigns: "Campañas",
   collaborations: "Colaboraciones",
   disputes: "Disputas",
+  showcase: "Carrusel home",
 };
 
 const VERIFICATION_LEVELS: VerificationLevel[] = ["REGISTERED", "IDENTITY", "VERIFIED_COMMERCE", "PRO"];
@@ -88,6 +91,7 @@ function AdminPanel() {
       {tab === "campaigns" && <CampaignsTab token={token} />}
       {tab === "collaborations" && <CollaborationsTab token={token} />}
       {tab === "disputes" && <DisputesTab token={token} />}
+      {tab === "showcase" && <ShowcaseVideosTab token={token} />}
     </div>
   );
 }
@@ -373,6 +377,94 @@ function CollaborationsTab({ token }: { token: string }) {
         ))}
       </Table>
       <Pager page={result.meta.page} totalPages={result.meta.totalPages} onChange={setPage} />
+    </div>
+  );
+}
+
+function ShowcaseVideosTab({ token }: { token: string }) {
+  const [videos, setVideos] = useState<ShowcaseVideo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const load = useCallback(() => {
+    apiFetch<ShowcaseVideo[]>("/showcase-videos", { token })
+      .then(setVideos)
+      .catch((err) => setError(err instanceof ApiError ? translateApiError(err.message) : "No pudimos cargar los videos."));
+  }, [token]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loading the list on mount is what this effect does
+    load();
+  }, [load]);
+
+  async function handleUpload(e: FormEvent) {
+    e.preventDefault();
+    if (!file || !title.trim()) return;
+    setUploading(true);
+    setError(null);
+    const formData = new FormData();
+    formData.append("title", title.trim());
+    formData.append("video", file);
+    try {
+      await apiUpload("/showcase-videos", formData, token);
+      setTitle("");
+      setFile(null);
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? translateApiError(err.message) : "No pudimos subir el video.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function remove(id: string) {
+    await apiFetch(`/showcase-videos/${id}`, { method: "DELETE", token }).catch(() => {});
+    load();
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <form onSubmit={handleUpload} className="flex flex-col gap-3 rounded-3xl border border-border bg-surface p-5 shadow-sm sm:flex-row sm:items-end">
+        <div className="flex-1">
+          <label className="mb-1 block text-xs font-semibold uppercase text-muted">Título</label>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Tobillera deportiva" disabled={uploading} />
+        </div>
+        <div className="flex-1">
+          <label className="mb-1 block text-xs font-semibold uppercase text-muted">Video (MP4, WebM o MOV, máx. 150MB)</label>
+          <input
+            type="file"
+            accept="video/mp4,video/webm,video/quicktime"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            disabled={uploading}
+            className="w-full text-sm text-foreground"
+          />
+        </div>
+        <Button type="submit" disabled={uploading || !file || !title.trim()}>
+          {uploading ? "Subiendo…" : "Subir video"}
+        </Button>
+      </form>
+
+      {error && <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+
+      {!videos ? (
+        <p className="py-8 text-center text-sm text-muted">Cargando…</p>
+      ) : videos.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted">Todavía no hay videos en el carrusel.</p>
+      ) : (
+        <div className="flex flex-wrap gap-4">
+          {videos.map((v) => (
+            <div key={v.id} className="flex w-56 flex-col gap-2">
+              <video src={mediaUrl(v.fileUrl)} controls className="aspect-[9/16] w-56 rounded-2xl bg-black object-cover shadow-sm" />
+              <p className="truncate text-center text-xs text-muted">{v.title}</p>
+              <button type="button" onClick={() => remove(v.id)} className="text-center text-sm font-semibold text-rose-600 hover:underline">
+                Eliminar
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

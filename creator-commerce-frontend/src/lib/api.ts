@@ -1,4 +1,12 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
+// Base backend origin with no /api/v1 suffix - uploaded files are served
+// from here directly (see backend's main.ts useStaticAssets), not under
+// the API prefix.
+const MEDIA_ORIGIN = process.env.NEXT_PUBLIC_WS_URL ?? API_URL.replace(/\/api\/v1\/?$/, "");
+
+export function mediaUrl(path: string): string {
+  return `${MEDIA_ORIGIN}${path}`;
+}
 
 export class ApiError extends Error {
   status: number;
@@ -39,6 +47,26 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+
+  if (!res.ok) {
+    const message = Array.isArray(data?.message) ? data.message.join(", ") : (data?.message ?? res.statusText);
+    throw new ApiError(res.status, message, data);
+  }
+
+  return data as T;
+}
+
+// For multipart/form-data uploads - no Content-Type header, so the browser
+// can set it itself with the right boundary.
+export async function apiUpload<T>(path: string, formData: FormData, token: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: formData,
   });
 
   const text = await res.text();

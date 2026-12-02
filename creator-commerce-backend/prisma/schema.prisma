@@ -505,3 +505,15 @@ model Message {
 
   @@index([conversationId, createdAt])
 }
+
+// Admin-curated video clips for the landing page carousel - uploaded as
+// files served from our own storage, not a link to an external platform.
+model ShowcaseVideo {
+  id        String   @id @default(cuid())
+  title     String
+  fileUrl   String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([sortOrder])
+}

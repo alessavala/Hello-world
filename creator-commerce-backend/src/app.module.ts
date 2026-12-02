@@ -20,6 +20,7 @@ import { DisputesModule } from './disputes/disputes.module';
 import { ChatModule } from './chat/chat.module';
 import { AdminModule } from './admin/admin.module';
 import { FavoritesModule } from './favorites/favorites.module';
+import { ShowcaseVideosModule } from './showcase-videos/showcase-videos.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { FavoritesModule } from './favorites/favorites.module';
     ChatModule,
     AdminModule,
     FavoritesModule,
+    ShowcaseVideosModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
